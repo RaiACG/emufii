@@ -1,0 +1,60 @@
+# XcodeGen spec: run `xcodegen generate` in this folder, then open Emufii.xcodeproj.
+# Build the SNES core first (Cores/supafaust/build-ios.sh); the app links its static library.
+name: Emufii
+options:
+  bundleIdPrefix: eu.emufii
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Emufii:
+    type: application
+    platform: iOS
+    sources:
+      - path: Emufii
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.emufii.ios
+        SWIFT_OBJC_BRIDGING_HEADER: Emufii/Emulation/Emufii-Bridging-Header.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_CXX_LIBRARY: libc++
+        # libretro.h comes from the Supafaust checkout that fetch.sh makes.
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Cores/supafaust/checkout
+        LIBRARY_SEARCH_PATHS:
+          - $(SRCROOT)/Cores/supafaust/build
+        OTHER_LDFLAGS:
+          - -lsupafaust
+          - -lc++
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Set your own team in Xcode (Signing & Capabilities) before running on a device.
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: Emufii/Info.plist
+      properties:
+        CFBundleDisplayName: Emufii
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Lets players drop game files into Emufii/ROMs from the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [audio]
