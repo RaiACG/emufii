@@ -1,0 +1,68 @@
+name: iOS test build
+
+# Builds the emulator cores and the app, and uploads an unsigned IPA plus the build logs.
+# Sign the IPA with your own certificate (AltStore, SideStore, Sideloadly, ...) to install it.
+on:
+  push:
+    branches: [ios-port]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen cmake
+          xcodebuild -version
+
+      - name: Build emulator cores
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p ../logs
+          Cores/build-cores.sh 2>&1 | tee ../logs/cores.log
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Emufii.xcodeproj -scheme Emufii \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath ../build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../logs/app.log
+
+      - name: Package IPA
+        run: |
+          APP="$(find build/Build/Products -maxdepth 2 -name 'Emufii.app' -print -quit)"
+          test -d "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry Emufii-unsigned.ipa Payload)
+          echo "Cores in the app:"; ls "$APP/Cores"
+          ls -lh out/Emufii-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Emufii-unsigned-ipa
+          path: out/Emufii-unsigned.ipa
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            logs/
+            ios/Cores/dist/BUILD-REPORT.txt
+          if-no-files-found: ignore

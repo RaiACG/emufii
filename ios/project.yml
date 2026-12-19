@@ -25,17 +25,26 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Emufii/Emulation/Emufii-Bridging-Header.h
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         CLANG_CXX_LIBRARY: libc++
-        # libretro.h comes from the Supafaust checkout that fetch.sh makes.
+        # libretro.h comes from Cores/fetch-libretro-header.sh.
         HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/Cores/supafaust/checkout
-        LIBRARY_SEARCH_PATHS:
-          - $(SRCROOT)/Cores/supafaust/build
-        OTHER_LDFLAGS:
-          - -lsupafaust
-          - -lc++
+          - $(SRCROOT)/Cores/include
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         # Set your own team in Xcode (Signing & Capabilities) before running on a device.
         CODE_SIGN_STYLE: Automatic
+    # Cores are dylibs made by Cores/build-cores.sh; they ship inside the app, in a Cores folder.
+    postBuildScripts:
+      - name: Embed emulator cores
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          DEST="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Cores"
+          mkdir -p "$DEST"
+          if ls "$SRCROOT"/Cores/dist/*.dylib >/dev/null 2>&1; then
+            cp "$SRCROOT"/Cores/dist/*.dylib "$DEST/"
+          else
+            echo "warning: no cores in Cores/dist; run Cores/build-cores.sh first"
+          fi
     info:
       path: Emufii/Info.plist
       properties:

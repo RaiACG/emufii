@@ -4,7 +4,9 @@ Emufii/Info.plist
 DerivedData/
 xcuserdata/
 
-# Supafaust: GPL sources fetched by Cores/supafaust/fetch.sh, and what is built from them
+# Cores: upstream sources are cloned by Cores/build-cores.sh and are not part of this repository
+Cores/src/
+Cores/dist/
+Cores/include/
 Cores/supafaust/checkout/
 Cores/supafaust/build/
-Cores/supafaust/build-*/

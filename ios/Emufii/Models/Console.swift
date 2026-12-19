@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// Which buttons the on-screen controller shows.
+enum PadLayout {
+    case nes, handheld  // d-pad, A, B, Select, Start
+    case gba            // the above plus L and R
+    case snes           // the above plus X, Y, L and R
+
+    var hasShoulders: Bool { self == .gba || self == .snes }
+    var hasXY: Bool { self == .snes }
+}
+
+struct CoreSpec {
+    let dylib: String
+    let options: [String: String]
+    let layout: PadLayout
+}
+
 /// Port of the Android `Console` enum (app-android/.../library/Console.kt). Only consoles with a
 /// known file extension are listed so far; `playableOnIOS` marks the ones this app can run.
 enum Console: String, CaseIterable, Identifiable, Codable {
@@ -44,8 +60,45 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Cores built into this app. Everything else shows in the library but cannot be launched yet.
-    var playableOnIOS: Bool { self == .snes }
+    /// The libretro core that runs this console, or nil when none is built for iOS yet. Each core
+    /// is a dylib in the app's Cores folder, made by Cores/build-cores.sh.
+    var core: CoreSpec? {
+        switch self {
+        case .nes:
+            return CoreSpec(dylib: "fceumm_libretro.dylib", options: [:], layout: .nes)
+        case .snes:
+            // The option set the Android build pins (SnesCore::supafaustOptions, one player).
+            return CoreSpec(dylib: "supafaust_libretro.dylib", options: [
+                "supafaust_region": "auto",
+                "supafaust_frame_begin_vblank": "enabled",
+                "supafaust_run_ahead": "disabled",
+                "supafaust_multitap": "disabled",
+                "supafaust_cx4_clock_rate": "100",
+                "supafaust_superfx_clock_rate": "100",
+                "supafaust_superfx_icache": "disabled",
+                "supafaust_audio_rate": "disabled",
+                "supafaust_pixel_format": "rgb565",
+                "supafaust_h_filter": "phr256blend_auto512",
+                "supafaust_deinterlacer": "bob_offset",
+                "supafaust_correct_aspect": "enabled",
+                "supafaust_slstart": "0",
+                "supafaust_slend": "223",
+                "supafaust_slstartp": "0",
+                "supafaust_slendp": "238",
+                "supafaust_thread_affinity_emu": "0x0",
+                "supafaust_thread_affinity_ppu": "0x0",
+                "supafaust_renderer": "st",
+            ], layout: .snes)
+        case .gb, .gbc:
+            return CoreSpec(dylib: "gambatte_libretro.dylib", options: [:], layout: .handheld)
+        case .gba:
+            return CoreSpec(dylib: "mgba_libretro.dylib", options: [:], layout: .gba)
+        default:
+            return nil
+        }
+    }
+
+    var playableOnIOS: Bool { core != nil }
 
     var tint: Color {
         switch self {

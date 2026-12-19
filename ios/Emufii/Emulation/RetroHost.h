@@ -1,30 +1,13 @@
-// Emufii for iOS: a libretro host for one statically linked core (Supafaust, SNES).
+// Emufii for iOS: a libretro host that loads one core at a time from a dylib inside the app bundle.
 //
-// The Android app loads the core with dlopen (native/cores/snes/snes_core.cpp). iOS does not
-// let an app load a library it did not ship signed inside its bundle, so here the core is
-// linked into the app and this file calls its retro_* functions directly. Nothing in this
-// header exposes C++, so Swift can import it through the bridging header.
+// This is the same design as the Android app's SnesCore (native/cores/snes/snes_core.cpp). iOS
+// allows dlopen of a library that is signed into the app bundle, which is how every core ships.
+// Nothing in this header exposes C++, so Swift can import it through the bridging header.
 
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 
 NS_ASSUME_NONNULL_BEGIN
-
-/// Joypad bits, the same layout as the Android app (RETRO_DEVICE_ID_JOYPAD ids).
-typedef NS_OPTIONS(uint16_t, RetroPad) {
-    RetroPadB      = 1 << 0,
-    RetroPadY      = 1 << 1,
-    RetroPadSelect = 1 << 2,
-    RetroPadStart  = 1 << 3,
-    RetroPadUp     = 1 << 4,
-    RetroPadDown   = 1 << 5,
-    RetroPadLeft   = 1 << 6,
-    RetroPadRight  = 1 << 7,
-    RetroPadA      = 1 << 8,
-    RetroPadX      = 1 << 9,
-    RetroPadL      = 1 << 10,
-    RetroPadR      = 1 << 11,
-};
 
 /// One instance per process: libretro callbacks carry no user pointer.
 @interface RetroHost : NSObject
@@ -34,27 +17,32 @@ typedef NS_OPTIONS(uint16_t, RetroPad) {
 /// Frames per second and audio sample rate the core reported after loading a game.
 @property (readonly) double framesPerSecond;
 @property (readonly) double sampleRate;
+/// Display aspect ratio (width / height) the core asked for.
+@property (readonly) double aspectRatio;
 @property (readonly, getter=isRunning) BOOL running;
 
-/// Loads `romPath`. `systemDir` and `saveDir` must exist. Returns NO and fills `error` on failure.
-- (BOOL)startWithRomPath:(NSString *)romPath
-               systemDir:(NSString *)systemDir
-                 saveDir:(NSString *)saveDir
-                   error:(NSError * _Nullable * _Nullable)error;
+/// Loads the core at `corePath`, then the game at `romPath`. `options` answers the core's option
+/// queries; anything it does not list gets the core's own default. Fails with `error` filled in.
+- (BOOL)startWithCorePath:(NSString *)corePath
+                  romPath:(NSString *)romPath
+                systemDir:(NSString *)systemDir
+                  saveDir:(NSString *)saveDir
+                  options:(NSDictionary<NSString *, NSString *> *)options
+                    error:(NSError * _Nullable * _Nullable)error;
 
-/// Writes battery RAM, unloads the game and deinitialises the core.
+/// Writes battery RAM, unloads the game and the core.
 - (void)stop;
 
 /// Runs one emulated frame. Call from a single thread.
 - (void)runFrame;
 
-/// Sets the buttons held on the first controller. Safe from any thread.
+/// Sets the buttons held on the first controller (RETRO_DEVICE_ID_JOYPAD bits 0-11). Any thread.
 - (void)setPad:(uint16_t)mask;
 
 /// Writes battery RAM to `<saveDir>/<rom name>.srm` now (call when the app goes to the background).
 - (void)persistSave;
 
-/// The latest finished frame as a BGRA image, or NULL before the first frame. Safe from any thread.
+/// The latest finished frame as a BGRA image, or NULL before the first frame. Any thread.
 - (nullable CGImageRef)copyFrameImage CF_RETURNS_RETAINED;
 
 /// Copies up to `frames` stereo frames (interleaved int16) into `dst`; returns how many were copied.

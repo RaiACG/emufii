@@ -13,6 +13,8 @@ final class EmulatorSession: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
+    /// Width over height the core asked for; known once a game has started.
+    @Published private(set) var aspect: Double = 4.0 / 3.0
 
     private let host = RetroHost.shared
     private var thread: Thread?
@@ -27,8 +29,15 @@ final class EmulatorSession: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: system, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
-            // Imported by `startWithRomPath:...error:`; Swift sees it as a throwing method.
-            try host.start(withRomPath: rom.url.path, systemDir: system.path, saveDir: saves.path)
+            guard let spec = rom.console.core else {
+                phase = .failed("\(rom.console.label) games can't be played on iOS yet.")
+                return
+            }
+            let corePath = Bundle.main.bundlePath + "/Cores/" + spec.dylib
+            // Imported from `startWithCorePath:...error:`; Swift sees it as a throwing method.
+            try host.start(withCorePath: corePath, romPath: rom.url.path, systemDir: system.path,
+                           saveDir: saves.path, options: spec.options)
+            aspect = host.aspectRatio > 0 ? host.aspectRatio : 4.0 / 3.0
         } catch {
             phase = .failed(error.localizedDescription)
             return

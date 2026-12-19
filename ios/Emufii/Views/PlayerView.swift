@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Full-screen player: the game picture plus an on-screen SNES controller.
+/// Full-screen player: the game picture plus an on-screen controller that matches the console.
 struct PlayerView: View {
     @EnvironmentObject private var session: EmulatorSession
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +10,8 @@ struct PlayerView: View {
 
     let rom: Rom
     @State private var held: UInt16 = 0
+
+    private var layout: PadLayout { rom.console.core?.layout ?? .snes }
 
     var body: some View {
         ZStack {
@@ -25,22 +27,23 @@ struct PlayerView: View {
                 .padding()
             default:
                 GeometryReader { geo in
-                    let landscape = geo.size.width > geo.size.height
-                    if landscape {
+                    if geo.size.width > geo.size.height {
                         HStack(spacing: 0) {
-                            ControllerLeft(held: $held, haptics: haptics).frame(width: geo.size.width * 0.24)
+                            ControllerLeft(held: $held, haptics: haptics, layout: layout)
+                                .frame(width: geo.size.width * 0.24)
                             FrameView(session: session, smooth: smooth)
-                                .aspectRatio(8.0 / 7.0, contentMode: .fit)
+                                .aspectRatio(session.aspect, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
-                            ControllerRight(held: $held, haptics: haptics).frame(width: geo.size.width * 0.24)
+                            ControllerRight(held: $held, haptics: haptics, layout: layout)
+                                .frame(width: geo.size.width * 0.24)
                         }
                     } else {
                         VStack(spacing: 0) {
                             FrameView(session: session, smooth: smooth)
-                                .aspectRatio(8.0 / 7.0, contentMode: .fit)
+                                .aspectRatio(session.aspect, contentMode: .fit)
                             HStack {
-                                ControllerLeft(held: $held, haptics: haptics)
-                                ControllerRight(held: $held, haptics: haptics)
+                                ControllerLeft(held: $held, haptics: haptics, layout: layout)
+                                ControllerRight(held: $held, haptics: haptics, layout: layout)
                             }
                             .frame(maxHeight: .infinity)
                         }
@@ -118,7 +121,7 @@ private final class FrameUIView: UIView {
 
 // MARK: - Controller
 
-/// Button bits, the same layout as `RetroPad` in RetroHost.h.
+/// Button bits, the same layout as RETRO_DEVICE_ID_JOYPAD in libretro.h.
 private enum Pad {
     static let b: UInt16 = 1 << 0, y: UInt16 = 1 << 1, select: UInt16 = 1 << 2, start: UInt16 = 1 << 3
     static let up: UInt16 = 1 << 4, down: UInt16 = 1 << 5, left: UInt16 = 1 << 6, right: UInt16 = 1 << 7
@@ -136,7 +139,7 @@ private struct PadButton: View {
     let bit: UInt16
     @Binding var held: UInt16
     let haptics: Bool
-    var diameter: CGFloat = 54
+    var diameter: CGFloat = 46
 
     var body: some View {
         let down = held & bit != 0
@@ -158,25 +161,32 @@ private struct PadButton: View {
     }
 }
 
+private struct Gap: View {
+    var body: some View { Color.clear.frame(width: 46, height: 46) }
+}
+
 private struct ControllerLeft: View {
     @Binding var held: UInt16
     let haptics: Bool
+    let layout: PadLayout
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                PadButton(title: "L", bit: Pad.l, held: $held, haptics: haptics, diameter: 46)
+                if layout.hasShoulders {
+                    PadButton(title: "L", bit: Pad.l, held: $held, haptics: haptics)
+                }
                 Spacer()
             }
             Spacer(minLength: 0)
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                GridRow { Color.clear.frame(width: 1, height: 1); PadButton(title: "▲", bit: Pad.up, held: $held, haptics: haptics, diameter: 46); Color.clear.frame(width: 1, height: 1) }
+                GridRow { Gap(); PadButton(title: "▲", bit: Pad.up, held: $held, haptics: haptics); Gap() }
                 GridRow {
-                    PadButton(title: "◀", bit: Pad.left, held: $held, haptics: haptics, diameter: 46)
-                    Color.clear.frame(width: 1, height: 1)
-                    PadButton(title: "▶", bit: Pad.right, held: $held, haptics: haptics, diameter: 46)
+                    PadButton(title: "◀", bit: Pad.left, held: $held, haptics: haptics)
+                    Gap()
+                    PadButton(title: "▶", bit: Pad.right, held: $held, haptics: haptics)
                 }
-                GridRow { Color.clear.frame(width: 1, height: 1); PadButton(title: "▼", bit: Pad.down, held: $held, haptics: haptics, diameter: 46); Color.clear.frame(width: 1, height: 1) }
+                GridRow { Gap(); PadButton(title: "▼", bit: Pad.down, held: $held, haptics: haptics); Gap() }
             }
             Spacer(minLength: 0)
             HStack {
@@ -191,23 +201,35 @@ private struct ControllerLeft: View {
 private struct ControllerRight: View {
     @Binding var held: UInt16
     let haptics: Bool
+    let layout: PadLayout
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
                 Spacer()
-                PadButton(title: "R", bit: Pad.r, held: $held, haptics: haptics, diameter: 46)
+                if layout.hasShoulders {
+                    PadButton(title: "R", bit: Pad.r, held: $held, haptics: haptics)
+                }
             }
             Spacer(minLength: 0)
-            // SNES diamond: X top, Y left, A right, B bottom.
-            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                GridRow { Color.clear.frame(width: 1, height: 1); PadButton(title: "X", bit: Pad.x, held: $held, haptics: haptics, diameter: 46); Color.clear.frame(width: 1, height: 1) }
-                GridRow {
-                    PadButton(title: "Y", bit: Pad.y, held: $held, haptics: haptics, diameter: 46)
-                    Color.clear.frame(width: 1, height: 1)
-                    PadButton(title: "A", bit: Pad.a, held: $held, haptics: haptics, diameter: 46)
+            if layout.hasXY {
+                // SNES diamond: X top, Y left, A right, B bottom.
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    GridRow { Gap(); PadButton(title: "X", bit: Pad.x, held: $held, haptics: haptics); Gap() }
+                    GridRow {
+                        PadButton(title: "Y", bit: Pad.y, held: $held, haptics: haptics)
+                        Gap()
+                        PadButton(title: "A", bit: Pad.a, held: $held, haptics: haptics)
+                    }
+                    GridRow { Gap(); PadButton(title: "B", bit: Pad.b, held: $held, haptics: haptics); Gap() }
                 }
-                GridRow { Color.clear.frame(width: 1, height: 1); PadButton(title: "B", bit: Pad.b, held: $held, haptics: haptics, diameter: 46); Color.clear.frame(width: 1, height: 1) }
+            } else {
+                // NES, Game Boy and Game Boy Advance: B on the left, A on the right.
+                HStack(spacing: 8) {
+                    PadButton(title: "B", bit: Pad.b, held: $held, haptics: haptics, diameter: 56)
+                    PadButton(title: "A", bit: Pad.a, held: $held, haptics: haptics, diameter: 56)
+                        .offset(y: -18)
+                }
             }
             Spacer(minLength: 0)
             HStack {
